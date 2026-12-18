@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.view.*
 import android.widget.*
+import kotlin.math.abs
 
 class OverlayService : Service() {
 
@@ -19,10 +20,9 @@ class OverlayService : Service() {
     private var panel: LinearLayout? = null
     private var bubble: TextView? = null
 
-    private var minimized = false
     private var selectedTab = "Genel"
 
-    private lateinit var params: WindowManager.LayoutParams
+    private lateinit var panelParams: WindowManager.LayoutParams
 
     private val green = Color.rgb(0, 255, 125)
     private val dark = Color.rgb(12, 15, 17)
@@ -39,11 +39,11 @@ class OverlayService : Service() {
     }
 
     private fun notification() {
-        val id = "floating_channel"
+        val channelId = "floating_channel"
 
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(
-                id,
+                channelId,
                 "Floating Overlay",
                 NotificationManager.IMPORTANCE_LOW
             )
@@ -53,34 +53,36 @@ class OverlayService : Service() {
         }
 
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, id)
+            Notification.Builder(this, channelId)
         } else {
             Notification.Builder(this)
         }
 
-        startForeground(
-            1,
-            builder
-                .setContentTitle("FloatingOverlay")
-                .setContentText("Panel aktif")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .build()
-        )
+        val notification = builder
+            .setContentTitle("FloatingOverlay")
+            .setContentText("Panel aktif")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .build()
+
+        startForeground(1, notification)
     }
 
-    private fun dp(v: Int): Int =
-        (v * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
 
-    private fun bg(
+    private fun makeBackground(
         color: Int,
         stroke: Int = Color.TRANSPARENT,
         radius: Int = 9
-    ) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
 
-        if (stroke != Color.TRANSPARENT) {
-            setStroke(dp(1), stroke)
+            if (stroke != Color.TRANSPARENT) {
+                setStroke(dp(1), stroke)
+            }
         }
     }
 
@@ -88,33 +90,37 @@ class OverlayService : Service() {
         value: String,
         size: Float,
         color: Int
-    ) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        typeface = Typeface.DEFAULT_BOLD
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
     }
 
+    // ANA PANEL
     private fun createPanel() {
 
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
-            background = bg(dark, green)
+            background = makeBackground(dark, green)
         }
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(9), dp(9), dp(9))
-            background = bg(dark)
+            background = makeBackground(dark)
         }
 
+        // HEADER
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(5), dp(5), dp(5))
-            background = bg(card)
+            background = makeBackground(card)
         }
 
         val title = makeText("KYS PANEL", 17f, green).apply {
@@ -122,14 +128,14 @@ class OverlayService : Service() {
         }
 
         val minimize = makeText("−", 24f, green).apply {
-            background = bg(gray)
+            background = makeBackground(gray)
             setOnClickListener {
                 showBubble()
             }
         }
 
         val close = makeText("×", 24f, Color.RED).apply {
-            background = bg(gray)
+            background = makeBackground(gray)
             setOnClickListener {
                 stopSelf()
             }
@@ -152,39 +158,55 @@ class OverlayService : Service() {
             LinearLayout.LayoutParams(dp(43), dp(40))
         )
 
+        // SEKME ALANI
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, dp(8))
         }
 
+        // İÇERİK ALANI
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
         fun showTab(name: String) {
+
             selectedTab = name
+
             tabs.removeAllViews()
             content.removeAllViews()
 
-            listOf("Genel", "Farmbot", "LevelBot").forEach {
+            val tabNames = listOf(
+                "Genel",
+                "Farmbot",
+                "LevelBot"
+            )
+
+            tabNames.forEach { tabName ->
+
                 val tab = makeText(
-                    it,
+                    tabName,
                     11f,
-                    if (it == name) green else Color.LTGRAY
+                    if (tabName == name) green else Color.LTGRAY
                 ).apply {
-                    background = bg(
-                        if (it == name) card else dark,
-                        if (it == name) green else gray
+
+                    background = makeBackground(
+                        if (tabName == name) card else dark,
+                        if (tabName == name) green else gray
                     )
 
                     setOnClickListener {
-                        showTab(it)
+                        showTab(tabName)
                     }
                 }
 
                 tabs.addView(
                     tab,
-                    LinearLayout.LayoutParams(0, dp(43), 1f).apply {
+                    LinearLayout.LayoutParams(
+                        0,
+                        dp(43),
+                        1f
+                    ).apply {
                         marginEnd = dp(4)
                     }
                 )
@@ -200,6 +222,7 @@ class OverlayService : Service() {
             )
 
             val items = when (name) {
+
                 "Genel" -> listOf(
                     "⚙" to "Ayarlar",
                     "↻" to "Yenile",
@@ -232,11 +255,14 @@ class OverlayService : Service() {
                 val feature = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    background = bg(card, gray)
+                    background = makeBackground(card, gray)
                     setPadding(dp(3), dp(5), dp(3), dp(5))
                 }
 
-                feature.addView(makeText(item.first, 25f, green))
+                feature.addView(
+                    makeText(item.first, 25f, green)
+                )
+
                 feature.addView(
                     makeText(item.second, 10f, Color.WHITE)
                 )
@@ -249,16 +275,24 @@ class OverlayService : Service() {
                     ).show()
                 }
 
-                val lp = GridLayout.LayoutParams().apply {
+                val gridParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = dp(76)
+
                     columnSpec = GridLayout.spec(
-                        GridLayout.UNDEFINED, 1f
+                        GridLayout.UNDEFINED,
+                        1f
                     )
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
+
+                    setMargins(
+                        dp(3),
+                        dp(3),
+                        dp(3),
+                        dp(3)
+                    )
                 }
 
-                grid.addView(feature, lp)
+                grid.addView(feature, gridParams)
             }
 
             content.addView(grid)
@@ -267,9 +301,10 @@ class OverlayService : Service() {
         body.addView(header)
         body.addView(tabs)
         body.addView(content)
+
         outer.addView(body)
 
-        params = WindowManager.LayoutParams(
+        panelParams = WindowManager.LayoutParams(
             dp(310),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -281,54 +316,82 @@ class OverlayService : Service() {
             y = dp(120)
         }
 
-        header.setOnTouchListener(object : View.OnTouchListener {
-            var sx = 0
-            var sy = 0
-            var tx = 0f
-            var ty = 0f
+        // PANELİ SÜRÜKLE
+        header.setOnTouchListener(
+            object : View.OnTouchListener {
 
-            override fun onTouch(
-                v: View,
-                e: MotionEvent
-            ): Boolean {
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        sx = params.x
-                        sy = params.y
-                        tx = e.rawX
-                        ty = e.rawY
-                        return true
+                var startX = 0
+                var startY = 0
+                var touchX = 0f
+                var touchY = 0f
+
+                override fun onTouch(
+                    view: View,
+                    event: MotionEvent
+                ): Boolean {
+
+                    when (event.action) {
+
+                        MotionEvent.ACTION_DOWN -> {
+                            startX = panelParams.x
+                            startY = panelParams.y
+
+                            touchX = event.rawX
+                            touchY = event.rawY
+
+                            return true
+                        }
+
+                        MotionEvent.ACTION_MOVE -> {
+
+                            panelParams.x =
+                                startX + (event.rawX - touchX).toInt()
+
+                            panelParams.y =
+                                startY + (event.rawY - touchY).toInt()
+
+                            wm.updateViewLayout(
+                                outer,
+                                panelParams
+                            )
+
+                            return true
+                        }
                     }
 
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = sx + (e.rawX - tx).toInt()
-                        params.y = sy + (e.rawY - ty).toInt()
-                        wm.updateViewLayout(outer, params)
-                        return true
-                    }
+                    return false
                 }
-                return false
             }
-        })
+        )
 
         panel = outer
+
         showTab(selectedTab)
-        wm.addView(outer, params)
+
+        wm.addView(outer, panelParams)
     }
 
-    // Küçük simgeyi göster
+    // KÜÇÜK YÜZEN SİMGE
     private fun showBubble() {
 
-        val oldPanel = panel
+        val oldPanel = panel ?: return
 
-        if (oldPanel != null && oldPanel.isAttachedToWindow) {
-            wm.removeView(oldPanel)
-        }
+        if (!oldPanel.isAttachedToWindow) return
 
-        if (bubble != null && bubble!!.isAttachedToWindow) return
+        wm.removeView(oldPanel)
 
-        val icon = makeText("K", 22f, Color.BLACK).apply {
-            background = bg(green, Color.WHITE, 50)
+        if (bubble?.isAttachedToWindow == true) return
+
+        val icon = makeText(
+            "K",
+            22f,
+            Color.BLACK
+        ).apply {
+            background = makeBackground(
+                green,
+                Color.WHITE,
+                50
+            )
             elevation = dp(8).toFloat()
         }
 
@@ -340,91 +403,117 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = params.x
-            y = params.y
+            x = panelParams.x
+            y = panelParams.y
         }
 
-        icon.setOnTouchListener(object : View.OnTouchListener {
+        // SİMGEYİ SÜRÜKLE VEYA DOKUN
+        icon.setOnTouchListener(
+            object : View.OnTouchListener {
 
-            var sx = 0
-            var sy = 0
-            var tx = 0f
-            var ty = 0f
-            var moved = false
+                var startX = 0
+                var startY = 0
+                var touchX = 0f
+                var touchY = 0f
+                var moved = false
 
-            override fun onTouch(
-                v: View,
-                e: MotionEvent
-            ): Boolean {
+                override fun onTouch(
+                    view: View,
+                    event: MotionEvent
+                ): Boolean {
 
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        sx = bubbleParams.x
-                        sy = bubbleParams.y
-                        tx = e.rawX
-                        ty = e.rawY
-                        moved = false
-                        return true
-                    }
+                    when (event.action) {
 
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (e.rawX - tx).toInt()
-                        val dy = (e.rawY - ty).toInt()
+                        MotionEvent.ACTION_DOWN -> {
+                            startX = bubbleParams.x
+                            startY = bubbleParams.y
 
-                        if (kotlin.math.abs(dx) > dp(5) ||
-                            kotlin.math.abs(dy) > dp(5)) {
-                            moved = true
+                            touchX = event.rawX
+                            touchY = event.rawY
+
+                            moved = false
+
+                            return true
                         }
 
-                        bubbleParams.x = sx + dx
-                        bubbleParams.y = sy + dy
+                        MotionEvent.ACTION_MOVE -> {
 
-                        wm.updateViewLayout(icon, bubbleParams)
-                        return true
-                    }
+                            val dx =
+                                (event.rawX - touchX).toInt()
 
-                    MotionEvent.ACTION_UP -> {
-                        if (!moved) {
-                            showPanel()
+                            val dy =
+                                (event.rawY - touchY).toInt()
+
+                            if (
+                                abs(dx) > dp(5) ||
+                                abs(dy) > dp(5)
+                            ) {
+                                moved = true
+                            }
+
+                            bubbleParams.x = startX + dx
+                            bubbleParams.y = startY + dy
+
+                            wm.updateViewLayout(
+                                icon,
+                                bubbleParams
+                            )
+
+                            return true
                         }
-                        return true
+
+                        MotionEvent.ACTION_UP -> {
+
+                            if (!moved) {
+                                showPanel()
+                            }
+
+                            return true
+                        }
                     }
+
+                    return true
                 }
-
-                return true
             }
-        })
+        )
 
         bubble = icon
+
         wm.addView(icon, bubbleParams)
     }
 
-    // Paneli yeniden göster
+    // PANELİ YENİDEN AÇ
     private fun showPanel() {
 
         val oldBubble = bubble
 
-        if (oldBubble != null && oldBubble.isAttachedToWindow) {
-            wm.removeView(oldBubble)
+        if (oldBubble != null) {
+            if (oldBubble.isAttachedToWindow) {
+                wm.removeView(oldBubble)
+            }
         }
 
         bubble = null
 
-        val currentPanel = panel
+        val currentPanel = panel ?: return
 
-        if (currentPanel != null && !currentPanel.isAttachedToWindow) {
-            wm.addView(currentPanel, params)
+        if (!currentPanel.isAttachedToWindow) {
+            wm.addView(currentPanel, panelParams)
         }
     }
 
     override fun onDestroy() {
 
         panel?.let {
-            if (it.isAttachedToWindow) wm.removeView(it)
+            if (it.isAttachedToWindow) {
+                wm.removeView(it)
+            }
         }
 
         bubble?.let {
-            if (it.isAttachedToWindow) wm.removeView(it)
+            if (it.isAttachedToWindow) {
+                wm.removeView(it)
+            }
         }
 
         panel = null
@@ -433,5 +522,7 @@ class OverlayService : Service() {
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder? {
+        return null
+    }
 }
