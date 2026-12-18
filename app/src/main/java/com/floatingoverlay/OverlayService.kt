@@ -2,7 +2,6 @@
 package com.floatingoverlay
 
 import android.app.*
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -10,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.*
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
@@ -48,6 +48,19 @@ class OverlayService : Service() {
         prefs = getSharedPreferences("overlay_settings", MODE_PRIVATE)
 
         createNotification()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)
+        ) {
+            Toast.makeText(
+                this,
+                "Panel için ekran üstü izni gerekli",
+                Toast.LENGTH_LONG
+            ).show()
+            stopSelf()
+            return
+        }
+
         showPanel()
     }
 
@@ -68,38 +81,42 @@ class OverlayService : Service() {
     private fun screenHeight() =
         resources.displayMetrics.heightPixels
 
-    private fun clamp(params: WindowManager.LayoutParams, width: Int, height: Int) {
-        params.x = params.x.coerceIn(0, max(0, screenWidth() - width))
-        params.y = params.y.coerceIn(0, max(0, screenHeight() - height))
+    private fun clamp(
+        params: WindowManager.LayoutParams,
+        width: Int,
+        height: Int
+    ) {
+        params.x = params.x.coerceIn(
+            0,
+            max(0, screenWidth() - width)
+        )
+
+        params.y = params.y.coerceIn(
+            0,
+            max(0, screenHeight() - height)
+        )
     }
 
     private fun createNotification() {
-        val id = "floating_overlay_channel"
+        val channelId = "floating_overlay_channel"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                id,
+                channelId,
                 "FloatingOverlay",
                 NotificationManager.IMPORTANCE_LOW
             )
+
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
 
-        val notification = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, id)
-                .setContentTitle("BurMe Gaming Panel")
-                .setContentText("Yüzen panel çalışıyor")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("BurMe Gaming Panel")
-                .setContentText("Yüzen panel çalışıyor")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .build()
-        }
+        val notification = Notification.Builder(this, channelId)
+            .setContentTitle("BurMe Gaming Panel")
+            .setContentText("Yüzen panel çalışıyor")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setOngoing(true)
+            .build()
 
         startForeground(1, notification)
     }
@@ -140,25 +157,46 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(5), dp(8), dp(5), dp(8))
+
             background = cardBackground(
                 if (active) Color.rgb(0, 105, 35)
                 else Color.rgb(28, 31, 29)
             )
-            setOnClickListener { action() }
+
+            setOnClickListener {
+                action()
+            }
         }
     }
 
     private fun showPanel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)
+        ) {
+            Toast.makeText(
+                this,
+                "Ekran üstü izni verilmemiş",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
         removeBubble()
         removePanel()
 
         val width = prefs.getInt("panel_width", 330)
-        val alpha = prefs.getInt("panel_alpha", 95) / 100f
+            .coerceIn(220, 470)
+
+        val alpha = prefs.getInt("panel_alpha", 95)
+            .coerceIn(20, 100) / 100f
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = cardBackground(Color.rgb(8, 12, 10), 18)
+            background = cardBackground(
+                Color.rgb(8, 12, 10),
+                18
+            )
             this.alpha = 0f
             scaleX = 0.92f
             scaleY = 0.92f
@@ -169,13 +207,24 @@ class OverlayService : Service() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = cardBackground(Color.rgb(12, 25, 16))
+            background = cardBackground(
+                Color.rgb(12, 25, 16)
+            )
         }
 
-        val logo = text("K", 35f, Color.rgb(0, 255, 70))
+        val logo = text(
+            "K",
+            35f,
+            Color.rgb(0, 255, 70)
+        )
+
         logo.setTypeface(null, Typeface.BOLD)
 
-        header.addView(logo, LinearLayout.LayoutParams(dp(65), dp(65)))
+        // Logo yalnızca header içine ekleniyor.
+        header.addView(
+            logo,
+            LinearLayout.LayoutParams(dp(65), dp(65))
+        )
 
         val branding = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -186,8 +235,12 @@ class OverlayService : Service() {
         brand.setTypeface(null, Typeface.BOLD)
         brand.gravity = Gravity.START
 
-        val subtitle = text("METIN2 GAMING PANEL  •  V1.5", 10f,
-            Color.rgb(0, 235, 75))
+        val subtitle = text(
+            "METIN2 GAMING PANEL • V1.5",
+            10f,
+            Color.rgb(0, 235, 75)
+        )
+
         subtitle.gravity = Gravity.START
 
         branding.addView(brand)
@@ -199,21 +252,20 @@ class OverlayService : Service() {
         )
 
         header.addView(
-            button("−") { showBubble() },
+            button("−") {
+                showBubble()
+            },
             LinearLayout.LayoutParams(dp(42), dp(45))
         )
 
         header.addView(
-            button("X") { stopSelf() },
+            button("X") {
+                stopSelf()
+            },
             LinearLayout.LayoutParams(dp(42), dp(45))
         )
 
-        val dragArea = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(logo)
-        }
-
+        // Sürükleme yalnızca marka alanında yapılır.
         branding.setOnTouchListener { _, event ->
             movePanel(event)
         }
@@ -238,7 +290,11 @@ class OverlayService : Service() {
                     selectedTab = name
                     showTab()
                 },
-                LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                LinearLayout.LayoutParams(
+                    0,
+                    dp(58),
+                    1f
+                ).apply {
                     marginEnd = dp(3)
                 }
             )
@@ -270,13 +326,36 @@ class OverlayService : Service() {
 
         panel = root
 
-        clamp(panelParams!!, dp(width), dp(550))
-        wm.addView(root, panelParams)
+        clamp(
+            panelParams!!,
+            dp(width),
+            dp(550)
+        )
+
+        try {
+            wm.addView(root, panelParams)
+        } catch (e: Exception) {
+            panel = null
+
+            Toast.makeText(
+                this,
+                "Panel eklenemedi: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+
+            return
+        }
 
         root.post {
-            panelParams?.let {
-                clamp(it, root.width, root.height)
-                wm.updateViewLayout(root, it)
+            panelParams?.let { params ->
+                if (panel === root) {
+                    clamp(params, root.width, root.height)
+
+                    try {
+                        wm.updateViewLayout(root, params)
+                    } catch (_: Exception) {
+                    }
+                }
             }
 
             root.animate()
@@ -323,8 +402,13 @@ class OverlayService : Service() {
     }
 
     private fun showGeneral(parent: LinearLayout) {
-        parent.addView(text("◈  GENEL KONTROL", 17f,
-            Color.rgb(0, 255, 75)))
+        parent.addView(
+            text(
+                "◈  GENEL KONTROL",
+                17f,
+                Color.rgb(0, 255, 75)
+            )
+        )
 
         val status = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -333,10 +417,17 @@ class OverlayService : Service() {
             setPadding(dp(8), dp(12), dp(8), dp(12))
         }
 
-        status.addView(text("●  PANEL HAZIR", 18f,
-            Color.rgb(0, 255, 75)))
+        status.addView(
+            text(
+                "●  PANEL HAZIR",
+                18f,
+                Color.rgb(0, 255, 75)
+            )
+        )
 
-        status.addView(text("Arayüz prototipi aktif", 12f))
+        status.addView(
+            text("Arayüz prototipi aktif", 12f)
+        )
 
         parent.addView(
             status,
@@ -346,8 +437,13 @@ class OverlayService : Service() {
             )
         )
 
-        parent.addView(text("KONTROL MERKEZİ", 13f,
-            Color.rgb(0, 235, 75)))
+        parent.addView(
+            text(
+                "KONTROL MERKEZİ",
+                13f,
+                Color.rgb(0, 235, 75)
+            )
+        )
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -368,20 +464,27 @@ class OverlayService : Service() {
         )
 
         parent.addView(controls)
-        parent.addView(text("BurMe Gaming Panel • V1.5", 11f))
+
+        parent.addView(
+            text("BurMe Gaming Panel • V1.5", 11f)
+        )
     }
 
     private fun showPrototype(
         parent: LinearLayout,
         name: String
     ) {
-        parent.addView(text("⚔  $name", 19f,
-            Color.rgb(0, 255, 75)))
+        parent.addView(
+            text(
+                "⚔  $name",
+                19f,
+                Color.rgb(0, 255, 75)
+            )
+        )
 
-        parent.addView(text(
-            "$name arayüz prototipi",
-            13f
-        ))
+        parent.addView(
+            text("$name arayüz prototipi", 13f)
+        )
 
         parent.addView(
             button("▶  Başlat") {
@@ -397,41 +500,68 @@ class OverlayService : Service() {
     }
 
     private fun showSettings(parent: LinearLayout) {
-        parent.addView(text("⚙  PANEL AYARLARI", 17f,
-            Color.rgb(0, 255, 75)))
+        parent.addView(
+            text(
+                "⚙  PANEL AYARLARI",
+                17f,
+                Color.rgb(0, 255, 75)
+            )
+        )
 
         parent.addView(text("Panel boyutu"))
 
         val size = SeekBar(this).apply {
             max = 250
-            progress = (prefs.getInt("panel_width", 330) - 220)
-                .coerceIn(0, 250)
 
-            setOnSeekBarChangeListener(object :
-                SeekBar.OnSeekBarChangeListener {
+            progress = (
+                prefs.getInt("panel_width", 330) - 220
+            ).coerceIn(0, 250)
 
-                override fun onProgressChanged(
-                    seekBar: SeekBar?,
-                    progress: Int,
-                    fromUser: Boolean
-                ) {
-                    if (!fromUser) return
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
 
-                    val value = 220 + progress
-                    prefs.edit().putInt("panel_width", value).apply()
+                    override fun onProgressChanged(
+                        seekBar: SeekBar?,
+                        progress: Int,
+                        fromUser: Boolean
+                    ) {
+                        if (!fromUser) return
 
-                    panelParams?.let {
-                        it.width = dp(value)
-                        panel?.let { view ->
-                            clamp(it, view.width, view.height)
-                            wm.updateViewLayout(view, it)
+                        val value = 220 + progress
+
+                        prefs.edit()
+                            .putInt("panel_width", value)
+                            .apply()
+
+                        panelParams?.let { params ->
+                            params.width = dp(value)
+
+                            panel?.let { view ->
+                                clamp(
+                                    params,
+                                    view.width,
+                                    view.height
+                                )
+
+                                try {
+                                    wm.updateViewLayout(view, params)
+                                } catch (_: Exception) {
+                                }
+                            }
                         }
                     }
-                }
 
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
+                    override fun onStartTrackingTouch(
+                        seekBar: SeekBar?
+                    ) {
+                    }
+
+                    override fun onStopTrackingTouch(
+                        seekBar: SeekBar?
+                    ) {
+                    }
+                }
+            )
         }
 
         parent.addView(size)
@@ -442,30 +572,47 @@ class OverlayService : Service() {
             max = 100
             progress = prefs.getInt("panel_alpha", 95)
 
-            setOnSeekBarChangeListener(object :
-                SeekBar.OnSeekBarChangeListener {
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
 
-                override fun onProgressChanged(
-                    seekBar: SeekBar?,
-                    progress: Int,
-                    fromUser: Boolean
-                ) {
-                    if (!fromUser) return
+                    override fun onProgressChanged(
+                        seekBar: SeekBar?,
+                        progress: Int,
+                        fromUser: Boolean
+                    ) {
+                        if (!fromUser) return
 
-                    val value = progress.coerceAtLeast(20)
-                    prefs.edit().putInt("panel_alpha", value).apply()
-                    panel?.alpha = value / 100f
+                        val value = progress.coerceAtLeast(20)
+
+                        prefs.edit()
+                            .putInt("panel_alpha", value)
+                            .apply()
+
+                        panel?.alpha = value / 100f
+                    }
+
+                    override fun onStartTrackingTouch(
+                        seekBar: SeekBar?
+                    ) {
+                    }
+
+                    override fun onStopTrackingTouch(
+                        seekBar: SeekBar?
+                    ) {
+                    }
                 }
-
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
+            )
         }
 
         parent.addView(transparency)
 
-        parent.addView(text("PROFİL YÖNETİMİ", 15f,
-            Color.rgb(0, 255, 75)))
+        parent.addView(
+            text(
+                "PROFİL YÖNETİMİ",
+                15f,
+                Color.rgb(0, 255, 75)
+            )
+        )
 
         for (number in 1..3) {
             parent.addView(
@@ -499,14 +646,22 @@ class OverlayService : Service() {
         val prefix = "profile_$number"
 
         prefs.edit()
-            .putInt("${prefix}_width",
-                prefs.getInt("panel_width", 330))
-            .putInt("${prefix}_alpha",
-                prefs.getInt("panel_alpha", 95))
-            .putInt("${prefix}_x",
-                panelParams?.x ?: dp(20))
-            .putInt("${prefix}_y",
-                panelParams?.y ?: dp(100))
+            .putInt(
+                "${prefix}_width",
+                prefs.getInt("panel_width", 330)
+            )
+            .putInt(
+                "${prefix}_alpha",
+                prefs.getInt("panel_alpha", 95)
+            )
+            .putInt(
+                "${prefix}_x",
+                panelParams?.x ?: dp(20)
+            )
+            .putInt(
+                "${prefix}_y",
+                panelParams?.y ?: dp(100)
+            )
             .apply()
 
         showMessage("Profil $number kaydedildi")
@@ -521,14 +676,22 @@ class OverlayService : Service() {
         }
 
         prefs.edit()
-            .putInt("panel_width",
-                prefs.getInt("${prefix}_width", 330))
-            .putInt("panel_alpha",
-                prefs.getInt("${prefix}_alpha", 95))
-            .putInt("panel_x",
-                prefs.getInt("${prefix}_x", dp(20)))
-            .putInt("panel_y",
-                prefs.getInt("${prefix}_y", dp(100)))
+            .putInt(
+                "panel_width",
+                prefs.getInt("${prefix}_width", 330)
+            )
+            .putInt(
+                "panel_alpha",
+                prefs.getInt("${prefix}_alpha", 95)
+            )
+            .putInt(
+                "panel_x",
+                prefs.getInt("${prefix}_x", dp(20))
+            )
+            .putInt(
+                "panel_y",
+                prefs.getInt("${prefix}_y", dp(100))
+            )
             .apply()
 
         showPanel()
@@ -552,8 +715,14 @@ class OverlayService : Service() {
                 params.y = startY + event.rawY.toInt() - downY
 
                 val view = panel ?: return false
+
                 clamp(params, view.width, view.height)
-                wm.updateViewLayout(view, params)
+
+                try {
+                    wm.updateViewLayout(view, params)
+                } catch (_: Exception) {
+                }
+
                 return true
             }
 
@@ -585,11 +754,13 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(0, 255, 70))
             setTypeface(null, Typeface.BOLD)
+
             background = GradientDrawable().apply {
                 setColor(Color.rgb(5, 25, 12))
                 cornerRadius = dp(50).toFloat()
                 setStroke(dp(2), Color.rgb(0, 255, 70))
             }
+
             alpha = 0f
             scaleX = 0.7f
             scaleY = 0.7f
@@ -614,7 +785,8 @@ class OverlayService : Service() {
         var moved = false
 
         icon.setOnTouchListener { _, event ->
-            val params = bubbleParams ?: return@setOnTouchListener false
+            val params = bubbleParams
+                ?: return@setOnTouchListener false
 
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -636,8 +808,14 @@ class OverlayService : Service() {
 
                     params.x = originX + dx
                     params.y = originY + dy
+
                     clamp(params, dp(55), dp(55))
-                    wm.updateViewLayout(icon, params)
+
+                    try {
+                        wm.updateViewLayout(icon, params)
+                    } catch (_: Exception) {
+                    }
+
                     true
                 }
 
@@ -647,7 +825,10 @@ class OverlayService : Service() {
                         .putInt("panel_y", params.y)
                         .apply()
 
-                    if (!moved) showPanel()
+                    if (!moved) {
+                        showPanel()
+                    }
+
                     true
                 }
 
@@ -656,7 +837,14 @@ class OverlayService : Service() {
         }
 
         bubble = icon
-        wm.addView(icon, bubbleParams)
+
+        try {
+            wm.addView(icon, bubbleParams)
+        } catch (e: Exception) {
+            bubble = null
+            showMessage("Simge eklenemedi")
+            return
+        }
 
         icon.animate()
             .alpha(1f)
@@ -670,35 +858,50 @@ class OverlayService : Service() {
             ?.scaleX(0.9f)
             ?.scaleY(0.9f)
             ?.setDuration(150)
-            ?.withEndAction { removePanel() }
+            ?.withEndAction {
+                removePanel()
+            }
             ?.start()
     }
 
     private fun showMessage(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun removePanel() {
         panel?.let {
             try {
                 wm.removeView(it)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
+
         panel = null
+        panelParams = null
     }
 
     private fun removeBubble() {
         bubble?.let {
             try {
                 wm.removeView(it)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
+
         bubble = null
+        bubbleParams = null
     }
 
     override fun onDestroy() {
         removePanel()
         removeBubble()
+
+        stopForeground(STOP_FOREGROUND_REMOVE)
+
         super.onDestroy()
     }
 }
